@@ -39,7 +39,7 @@ const NAV_ITEMS: NavItem[] = [
     allowedRoles: ROLE_GROUPS.EVENTS,
   },
   {
-    label: "Member Access",
+    label: "Access",
     badge: "Admin",
     href: "/admin/team",
     matchPrefix: "/admin/team",
@@ -63,7 +63,7 @@ const NAV_ITEMS: NavItem[] = [
     allowedRoles: ROLE_GROUPS.TECH,
   },
   {
-    label: "Team Members",
+    label: "Members",
     badge: "Tech",
     href: "/admin/execom-photos",
     matchPrefix: "/admin/execom-photos",
