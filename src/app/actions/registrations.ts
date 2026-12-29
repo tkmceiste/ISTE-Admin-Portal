@@ -196,60 +196,82 @@ interface BackendStatsPayload {
   }>;
 }
 
+const STATS_NEGATIVE_CACHE_MS = 10 * 60_000;
+const MEMBERSHIP_CACHE_TTL_MS = 30_000;
+let statsUnavailableUntil = 0;
+let cachedMembershipStats: { data: LiveMembershipData; expiresAt: number } | null = null;
+
 /** Fetches PII-free aggregate membership statistics (uses /api/getstats, falls back to aggregating /api/getmembers). */
-export async function fetchLiveMembershipData(): Promise<LiveMembershipData> {
+export async function fetchLiveMembershipData(
+  options: { forceRefresh?: boolean } = {},
+): Promise<LiveMembershipData> {
   await requireRole(ROLE_GROUPS.REG, { redirectOnFail: false });
-  const now = new Date();
+  const nowMs = Date.now();
+  const now = new Date(nowMs);
+
+  if (!options.forceRefresh && cachedMembershipStats && cachedMembershipStats.expiresAt > nowMs) {
+    return cachedMembershipStats.data;
+  }
 
   try {
     const baseUrl = resolveMembershipApiBase();
     const authHeaders = getMembershipAuthHeaders();
-    const res = await fetch(`${baseUrl}${MEMBERSHIP_ENDPOINTS.stats}`, {
-      method: "GET",
-      headers: authHeaders,
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-    });
 
-    if (res.status === 401) {
-      throw new Error("Membership API rejected MEMBERSHIP_API_KEY (HTTP 401).");
-    }
-    if (res.status === 503) {
-      throw new Error("Membership API is unavailable or misconfigured (HTTP 503). Check ADMIN_API_KEY and Upstash Redis.");
-    }
+    if (options.forceRefresh || nowMs >= statsUnavailableUntil) {
+      const res = await fetch(`${baseUrl}${MEMBERSHIP_ENDPOINTS.stats}`, {
+        method: "GET",
+        headers: authHeaders,
+        cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
+      });
 
-    if (res.ok) {
-      const contentType = res.headers.get("content-type") ?? "";
-      if (contentType.includes("application/json")) {
-        const payload = (await res.json()) as BackendStatsPayload;
-        if (payload && Array.isArray(payload.byDepartmentAndYear)) {
-          const rows: RegistrationDeptRow[] = payload.byDepartmentAndYear.map((r) => ({
-            department: String(r.department ?? "Other"),
-            year1: Math.max(0, Math.floor(Number(r.year1) || 0)),
-            year2: Math.max(0, Math.floor(Number(r.year2) || 0)),
-            year3: Math.max(0, Math.floor(Number(r.year3) || 0)),
-            year4: Math.max(0, Math.floor(Number(r.year4) || 0)),
-            year5: Math.max(0, Math.floor(Number(r.year5) || 0)),
-          }));
-
-          const totalCount = Math.max(0, Math.floor(Number(payload.total) || 0));
-          const unbucketedCount = Math.max(0, Math.floor(Number(payload.unbucketedCount) || 0));
-          const updatedAtIso =
-            typeof payload.updatedAt === "string" && parseTimestamp(payload.updatedAt) !== null
-              ? payload.updatedAt
-              : now.toISOString();
-
-          return {
-            totalCount,
-            reportDate: formatDDMMYYYY(updatedAtIso),
-            updatedAtIso,
-            rows: rows.length > 0 ? rows : buildEmptyRows(),
-            unbucketedCount,
-          };
-        }
+      if (res.status === 401) {
+        throw new Error("Membership API rejected MEMBERSHIP_API_KEY (HTTP 401).");
       }
-    } else if (res.status !== 404) {
-      throw new Error(`Membership stats API returned HTTP ${res.status}.`);
+      if (res.status === 503) {
+        throw new Error("Membership API is unavailable or misconfigured (HTTP 503). Check ADMIN_API_KEY and Upstash Redis.");
+      }
+
+      if (res.ok) {
+        const contentType = res.headers.get("content-type") ?? "";
+        if (contentType.includes("application/json")) {
+          const payload = (await res.json()) as BackendStatsPayload;
+          if (payload && Array.isArray(payload.byDepartmentAndYear)) {
+            const rows: RegistrationDeptRow[] = payload.byDepartmentAndYear.map((r) => ({
+              department: String(r.department ?? "Other"),
+              year1: Math.max(0, Math.floor(Number(r.year1) || 0)),
+              year2: Math.max(0, Math.floor(Number(r.year2) || 0)),
+              year3: Math.max(0, Math.floor(Number(r.year3) || 0)),
+              year4: Math.max(0, Math.floor(Number(r.year4) || 0)),
+              year5: Math.max(0, Math.floor(Number(r.year5) || 0)),
+            }));
+
+            const totalCount = Math.max(0, Math.floor(Number(payload.total) || 0));
+            const unbucketedCount = Math.max(0, Math.floor(Number(payload.unbucketedCount) || 0));
+            const updatedAtIso =
+              typeof payload.updatedAt === "string" && parseTimestamp(payload.updatedAt) !== null
+                ? payload.updatedAt
+                : now.toISOString();
+
+            const result: LiveMembershipData = {
+              totalCount,
+              reportDate: formatDDMMYYYY(updatedAtIso),
+              updatedAtIso,
+              rows: rows.length > 0 ? rows : buildEmptyRows(),
+              unbucketedCount,
+            };
+            statsUnavailableUntil = 0;
+            cachedMembershipStats = { data: result, expiresAt: Date.now() + MEMBERSHIP_CACHE_TTL_MS };
+            return result;
+          }
+        }
+        // Cache negative result so subsequent calls skip the unused /api/getstats hop.
+        statsUnavailableUntil = Date.now() + STATS_NEGATIVE_CACHE_MS;
+      } else if (res.status === 404) {
+        statsUnavailableUntil = Date.now() + STATS_NEGATIVE_CACHE_MS;
+      } else {
+        throw new Error(`Membership stats API returned HTTP ${res.status}.`);
+      }
     }
 
     // Fallback: backend deployment does not expose /api/getstats yet — aggregate /api/getmembers server-side (PII-free output).
@@ -280,7 +302,9 @@ export async function fetchLiveMembershipData(): Promise<LiveMembershipData> {
       throw new Error("Unexpected response format from membership backend.");
     }
 
-    return aggregateMembersToStats(rawMembers, now);
+    const result = aggregateMembersToStats(rawMembers, now);
+    cachedMembershipStats = { data: result, expiresAt: Date.now() + MEMBERSHIP_CACHE_TTL_MS };
+    return result;
   } catch (err) {
     return {
       totalCount: 0,

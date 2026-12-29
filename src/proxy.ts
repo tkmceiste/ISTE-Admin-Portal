@@ -30,9 +30,8 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  const userId = !claimsError ? claimsData?.claims?.sub : undefined;
 
   const { pathname } = request.nextUrl;
   const isPublic =
@@ -40,17 +39,17 @@ export async function proxy(request: NextRequest) {
     pathname === "/reset-password" ||
     pathname.startsWith("/auth/");
 
-  if (!user && !isPublic) {
+  if (!userId && !isPublic) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && pathname === "/login") {
+  if (userId && pathname === "/login") {
     const { data: profile } = await supabase
       .from("profiles")
       .select("role")
-      .eq("id", user.id)
+      .eq("id", userId)
       .maybeSingle();
     const parsedRole = roleSchema.safeParse(profile?.role);
     const homeUrl = request.nextUrl.clone();

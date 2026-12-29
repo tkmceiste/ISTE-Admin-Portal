@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   addAthenaRegEvent,
   deleteAthenaRegEvent,
@@ -25,7 +25,7 @@ export function RegistrationsBoard({
   initialAthenaEvents,
 }: {
   profile: ProfileRow;
-  initialMembership: LiveMembershipData;
+  initialMembership?: LiveMembershipData;
   initialAthenaEvents: AthenaEventRegRow[];
 }) {
   const canIssueAthenaEvents = hasRole(profile.role, ROLE_GROUPS.REG_ADMIN);
@@ -33,18 +33,24 @@ export function RegistrationsBoard({
   const [activeTab, setActiveTab] = useState<"iste" | "athena">("iste");
   const [isteView, setIsteView] = useState<"table" | "students">("table");
   const [studentSearch, setStudentSearch] = useState("");
+  const forceNextStatsRefreshRef = useRef(false);
 
-  // Poll PII-free aggregate stats for Table Wise view.
+  // Fetch PII-free aggregate stats non-blockingly for Table Wise view.
   const {
-    data: membership = initialMembership,
+    data: membership,
+    isPending: loadingStats,
     isFetching: refreshingStats,
     refetch: refetchStats,
   } = useQuery({
     queryKey: ["live-membership"],
-    queryFn: () => fetchLiveMembershipData(),
+    queryFn: () => {
+      const forceRefresh = forceNextStatsRefreshRef.current;
+      forceNextStatsRefreshRef.current = false;
+      return fetchLiveMembershipData(forceRefresh ? { forceRefresh: true } : undefined);
+    },
     initialData: initialMembership,
-    refetchInterval: MEMBERSHIP_REFRESH_INTERVAL_MS,
-    refetchOnWindowFocus: true,
+    refetchInterval: Math.max(MEMBERSHIP_REFRESH_INTERVAL_MS, 120_000),
+    refetchOnWindowFocus: false,
   });
 
   // Fetch minimal student list ONLY on demand when Student Wise view is active.
@@ -71,9 +77,10 @@ export function RegistrationsBoard({
   const [refreshingAthena, setRefreshingAthena] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const membershipRows = useMemo(() => membership?.rows ?? [], [membership?.rows]);
   const totals = useMemo(
     () =>
-      membership.rows.reduce(
+      membershipRows.reduce(
         (acc, r) => {
           const y5 = r.department === "Arch" ? (r.year5 ?? 0) : 0;
           return {
@@ -87,7 +94,7 @@ export function RegistrationsBoard({
         },
         { year1: 0, year2: 0, year3: 0, year4: 0, year5: 0, count: 0 },
       ),
-    [membership.rows],
+    [membershipRows],
   );
 
   const filteredStudents = useMemo(() => {
@@ -102,17 +109,18 @@ export function RegistrationsBoard({
   }, [studentsList, studentSearch]);
 
   const athenaTotal = athenaEvents.reduce((sum, ev) => sum + ev.count, 0);
-  const statsUnavailable = Boolean(membership.error);
+  const statsUnavailable = Boolean(membership?.error);
   const displayError =
     error ??
     (activeTab === "iste" && isteView === "students" ? studentsData?.error : undefined) ??
-    membership.error ??
+    membership?.error ??
     null;
   const lastUpdatedTime = useMemo(() => {
+    if (!membership) return "";
     const d = new Date(membership.updatedAtIso);
     if (Number.isNaN(d.getTime())) return membership.reportDate;
     return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  }, [membership.updatedAtIso, membership.reportDate]);
+  }, [membership]);
 
   /** Creates a new Athena event entry for registration tracking. */
   async function handleAddAthenaEvent(e: React.FormEvent) {
@@ -250,17 +258,19 @@ export function RegistrationsBoard({
                 </span>
                 <div className="flex items-baseline gap-3">
                   <span
-                    className={`text-4xl sm:text-5xl font-bold tracking-tight tabular-nums ${statsUnavailable
+                    className={`text-4xl sm:text-5xl font-bold tracking-tight tabular-nums ${loadingStats || statsUnavailable
                       ? "text-zinc-400 dark:text-zinc-600"
                       : "text-zinc-900 dark:text-zinc-50"
                       }`}
                   >
-                    {statsUnavailable ? "—" : membership.totalCount}
+                    {loadingStats ? "…" : statsUnavailable ? "—" : membership?.totalCount ?? 0}
                   </span>
                   <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
-                    {statsUnavailable
-                      ? "Membership count unavailable"
-                      : `Updated ${membership.reportDate} · ${lastUpdatedTime}`}
+                    {loadingStats
+                      ? "Loading live count..."
+                      : statsUnavailable
+                        ? "Membership count unavailable"
+                        : `Updated ${membership?.reportDate} · ${lastUpdatedTime}`}
                   </span>
                 </div>
               </div>
@@ -296,7 +306,14 @@ export function RegistrationsBoard({
                 <button
                   type="button"
                   disabled={refreshing}
-                  onClick={() => (isteView === "students" ? refetchStudents() : refetchStats())}
+                  onClick={() => {
+                    if (isteView === "students") {
+                      refetchStudents();
+                    } else {
+                      forceNextStatsRefreshRef.current = true;
+                      refetchStats();
+                    }
+                  }}
                   className="h-8 px-3 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-xs font-medium text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
                 >
                   <SwapIcon className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
@@ -306,13 +323,17 @@ export function RegistrationsBoard({
             </div>
 
             {isteView === "table" ? (
-              statsUnavailable ? (
+              loadingStats ? (
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg py-12 px-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                  Loading live membership counts...
+                </div>
+              ) : statsUnavailable || !membership ? (
                 <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg py-12 px-6 text-center flex flex-col items-center gap-2">
                   <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
                     Membership statistics are unavailable
                   </p>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md">
-                    {membership.error} Fix the backend connection and click Refresh — placeholder zeros are hidden so outages are not mistaken for zero memberships.
+                    {membership?.error} Fix the backend connection and click Refresh — placeholder zeros are hidden so outages are not mistaken for zero memberships.
                   </p>
                 </div>
               ) : (

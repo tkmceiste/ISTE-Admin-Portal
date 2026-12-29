@@ -20,6 +20,7 @@ export async function triggerSiteRevalidation(site: SiteKey): Promise<void> {
       },
       body: payload,
       cache: "no-store",
+      signal: AbortSignal.timeout(3_000),
     });
   } catch (err) {
     console.error(`[revalidate:${site}] Failed:`, err);

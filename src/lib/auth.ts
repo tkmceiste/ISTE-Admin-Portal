@@ -7,15 +7,14 @@ import type { ProfileRow, UserRole } from "@/lib/schemas";
 /** Fetches the authenticated user's profile row, cached per request. */
 export const getCurrentProfile = cache(async (): Promise<ProfileRow | null> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  const userId = !claimsError ? claimsData?.claims?.sub : undefined;
+  if (!userId) return null;
 
   const { data } = await supabase
     .from("profiles")
     .select("id, username, email, role, created_at")
-    .eq("id", user.id)
+    .eq("id", userId)
     .single();
 
   return (data as ProfileRow | null) ?? null;
