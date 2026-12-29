@@ -7,8 +7,10 @@ import { useDeleteEvent, useSaveEvent } from "@/hooks/use-events";
 import { STORAGE_BUCKETS } from "@/lib/constants";
 import { compressPosterToWebP, verifyPublicImageAccessible } from "@/lib/image";
 import {
+  combineRegFees,
   eventFormSchema,
   formatRegFee,
+  parseRegFeeParts,
   type EventPoster,
   type EventRow,
   type EventStatus,
@@ -63,6 +65,7 @@ export function EventFormModal({ site, event, defaultStatus, onClose }: EventFor
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const initialDT = parseEventDateTime(event?.event_date ?? "");
+  const initialFees = parseRegFeeParts(event?.reg_fee);
 
   const [title, setTitle] = useState(event?.title ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
@@ -72,7 +75,8 @@ export function EventFormModal({ site, event, defaultStatus, onClose }: EventFor
   const [minute, setMinute] = useState(initialDT.minute);
   const [period, setPeriod] = useState<"AM" | "PM">(initialDT.period);
   const [venue, setVenue] = useState(event?.venue ?? "");
-  const [regFee, setRegFee] = useState(event?.reg_fee ?? "");
+  const [isteRegFee, setIsteRegFee] = useState(initialFees.isteFee);
+  const [nonIsteRegFee, setNonIsteRegFee] = useState(initialFees.nonIsteFee);
   const [regDeadline, setRegDeadline] = useState(event?.reg_deadline ?? "");
   const [isPublished, setIsPublished] = useState<boolean>(event?.is_published ?? true);
   const [showOnIste, setShowOnIste] = useState<boolean>(event?.show_on_iste ?? false);
@@ -242,8 +246,11 @@ export function EventFormModal({ site, event, defaultStatus, onClose }: EventFor
     const primary = posters[0] ?? null;
     const formattedDate = formatEventDateTime(dateStr, hour, minute, period);
     const cleanedCoordinators = coordinators.map(serializeCoordinator).filter(Boolean);
-    const normalizedFee = formatRegFee(regFee);
-    if (normalizedFee !== regFee) setRegFee(normalizedFee);
+    const normIsteFee = formatRegFee(isteRegFee);
+    const normNonIsteFee = formatRegFee(nonIsteRegFee);
+    if (normIsteFee !== isteRegFee) setIsteRegFee(normIsteFee);
+    if (normNonIsteFee !== nonIsteRegFee) setNonIsteRegFee(normNonIsteFee);
+    const normalizedFee = combineRegFees(normIsteFee, normNonIsteFee);
 
     const parsedOrder = Number.parseInt(displayOrder, 10);
     const candidate = {
@@ -665,30 +672,54 @@ export function EventFormModal({ site, event, defaultStatus, onClose }: EventFor
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="event-fee" className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                    Registration Fee <span className="text-zinc-400 font-normal">(optional)</span>
+                  <label htmlFor="event-fee-iste" className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    Reg Fee (ISTE Members) <span className="text-zinc-400 font-normal">(optional)</span>
                   </label>
                   <input
-                    id="event-fee"
+                    id="event-fee-iste"
                     type="text"
-                    value={regFee}
-                    onChange={(e) => setRegFee(e.target.value)}
-                    onBlur={(e) => setRegFee(formatRegFee(e.target.value))}
-                    placeholder="e.g. Free / ₹50"
+                    value={isteRegFee}
+                    onChange={(e) => setIsteRegFee(e.target.value)}
+                    onBlur={(e) => setIsteRegFee(formatRegFee(e.target.value))}
+                    placeholder="e.g. Free or 30"
                     className="w-full h-9 rounded-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-900 dark:focus:border-zinc-100 focus:outline-none"
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="event-deadline" className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                    Registration Deadline <span className="text-zinc-400 font-normal">(optional)</span>
+                  <label htmlFor="event-fee-non-iste" className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    Reg Fee (Non-ISTE Members) <span className="text-zinc-400 font-normal">(optional)</span>
                   </label>
-                  <CalendarDateInput
-                    id="event-deadline"
-                    value={regDeadline}
-                    onChange={setRegDeadline}
-                    placeholder="Pick deadline date"
+                  <input
+                    id="event-fee-non-iste"
+                    type="text"
+                    value={nonIsteRegFee}
+                    onChange={(e) => setNonIsteRegFee(e.target.value)}
+                    onBlur={(e) => setNonIsteRegFee(formatRegFee(e.target.value))}
+                    placeholder="e.g. 50"
+                    className="w-full h-9 rounded-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-900 dark:focus:border-zinc-100 focus:outline-none"
                   />
                 </div>
+              </div>
+
+              {(isteRegFee.trim() || nonIsteRegFee.trim()) && (
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Website display:{" "}
+                  <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                    {combineRegFees(isteRegFee, nonIsteRegFee)}
+                  </span>
+                </p>
+              )}
+
+              <div className="flex flex-col gap-1">
+                <label htmlFor="event-deadline" className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  Registration Deadline <span className="text-zinc-400 font-normal">(optional)</span>
+                </label>
+                <CalendarDateInput
+                  id="event-deadline"
+                  value={regDeadline}
+                  onChange={setRegDeadline}
+                  placeholder="Pick deadline date"
+                />
               </div>
             </div>
 

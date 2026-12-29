@@ -55,6 +55,48 @@ export function formatRegFee(raw: string): string {
   return trimmed;
 }
 
+/** Splits a stored reg_fee string into ISTE Member and Non-ISTE Member inputs. */
+export function parseRegFeeParts(raw?: string | null): { isteFee: string; nonIsteFee: string } {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return { isteFee: "", nonIsteFee: "" };
+
+  const bothMatch = trimmed.match(
+    /^(.+?)\s*\(\s*ISTE\s*Members?\s*\)\s*\/\s*(.+?)\s*\(\s*Non[- ]?ISTE\s*Members?\s*\)$/i,
+  );
+  if (bothMatch) {
+    return { isteFee: bothMatch[1].trim(), nonIsteFee: bothMatch[2].trim() };
+  }
+
+  const nonIsteOnly = trimmed.match(/^(.+?)\s*\(\s*Non[- ]?ISTE\s*Members?\s*\)$/i);
+  if (nonIsteOnly) {
+    return { isteFee: "", nonIsteFee: nonIsteOnly[1].trim() };
+  }
+
+  const isteOnly = trimmed.match(/^(.+?)\s*\(\s*ISTE\s*Members?\s*\)$/i);
+  if (isteOnly) {
+    return { isteFee: isteOnly[1].trim(), nonIsteFee: "" };
+  }
+
+  // Same/general fee for everyone — pre-fill both fields identically.
+  return { isteFee: trimmed, nonIsteFee: trimmed };
+}
+
+/** Combines ISTE and Non-ISTE registration fees; omits labels when both match. */
+export function combineRegFees(isteRaw: string, nonIsteRaw: string): string {
+  const iste = formatRegFee(isteRaw);
+  const nonIste = formatRegFee(nonIsteRaw);
+
+  if (!iste && !nonIste) return "";
+  if (iste && nonIste) {
+    if (iste.toLowerCase() === nonIste.toLowerCase()) {
+      return iste;
+    }
+    return `${iste} (ISTE Members) / ${nonIste} (Non-ISTE Members)`;
+  }
+  if (iste) return `${iste} (ISTE Members)`;
+  return `${nonIste} (Non-ISTE Members)`;
+}
+
 export const eventFormSchema = z.object({
   id: z.string().uuid().optional(),
   site: siteSchema,
