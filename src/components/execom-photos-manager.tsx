@@ -39,6 +39,7 @@ const SENIORITY_LABELS: Record<ExecomSeniority, string> = {
   senior: "Senior Execom",
   junior: "Junior Execom",
   faculty: "Faculty",
+  leap: "Leap Execom",
 };
 
 /** Manages Execom member photos, metadata, ordering, and tenure archival backed by Supabase. */
@@ -99,6 +100,7 @@ export function ExecomPhotosManager({
     () => ({
       senior: scopedMembers.filter((m) => m.seniority === "senior").length,
       junior: scopedMembers.filter((m) => m.seniority === "junior").length,
+      leap: scopedMembers.filter((m) => m.seniority === "leap").length,
       faculty: scopedMembers.filter((m) => m.seniority === "faculty").length,
       all: scopedMembers.length,
     }),
@@ -219,9 +221,12 @@ export function ExecomPhotosManager({
     setError(null);
     setSuccess(null);
     setEditingMember(null);
+    const defaultSeniority: ExecomSeniority = activeTab !== "all" ? activeTab : "junior";
     setFormName("");
-    setFormSeniority("junior");
-    setFormPosition(EXECOM_POSITIONS.find((p) => p.seniority === "junior")?.label ?? "");
+    setFormSeniority(defaultSeniority);
+    setFormPosition(
+      EXECOM_POSITIONS.find((p) => p.seniority === defaultSeniority)?.label ?? "",
+    );
     setFormYear(yearFilter !== "all" ? yearFilter : DEFAULT_EXECOM_YEAR);
     setFormOrder("0");
     setFormActive(true);

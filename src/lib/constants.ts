@@ -133,7 +133,7 @@ export const EVENT_STATUS_DOTS: Record<EventStatus, string> = {
 };
 
 /** Execom seniority tiers and website positions. */
-export const EXECOM_SENIORITIES = ["senior", "junior", "faculty"] as const;
+export const EXECOM_SENIORITIES = ["senior", "junior", "faculty", "leap"] as const;
 export type ExecomSeniority = (typeof EXECOM_SENIORITIES)[number];
 
 /** Default academic year for newly added Execom members. */
@@ -146,6 +146,7 @@ export const ACADEMIC_YEAR_REGEX = /^\d{4}-\d{2}$/;
 export const EXECOM_TABS: { key: ExecomSeniority | "all"; label: string }[] = [
   { key: "senior", label: "Senior Execom" },
   { key: "junior", label: "Junior Execom" },
+  { key: "leap", label: "Leap Execom" },
   { key: "faculty", label: "Faculty" },
   { key: "all", label: "All" },
 ];
@@ -181,6 +182,21 @@ export const EXECOM_POSITIONS: { label: string; seniority: ExecomSeniority }[] =
   { label: "EXECOM MEMBERS", seniority: "junior" },
   // Faculty
   { label: "Faculty Coordinator", seniority: "faculty" },
+  // Leap Execom
+  { label: "CHAIRPERSON", seniority: "leap" },
+  { label: "VICE CHAIRPERSON", seniority: "leap" },
+  { label: "GENERAL SECRETARY", seniority: "leap" },
+  { label: "EVENT ORGANIZING LEAD", seniority: "leap" },
+  { label: "PROGRAM COORDINATOR", seniority: "leap" },
+  { label: "JUNIOR PROGRAM COORDINATOR", seniority: "leap" },
+  { label: "DESIGN TEAM", seniority: "leap" },
+  { label: "DOCUMENTATION TEAM", seniority: "leap" },
+  { label: "EDITORIAL TEAM", seniority: "leap" },
+  { label: "PUBLIC RELATIONS TEAM", seniority: "leap" },
+  { label: "TECHNICAL TEAM", seniority: "leap" },
+  { label: "OPERATIONS TEAM", seniority: "leap" },
+  { label: "VIDEO EDITOR", seniority: "leap" },
+  { label: "EXECOM MEMBERS", seniority: "leap" },
 ];
 
 /** Standard department columns for the ISTE registration summary table. */

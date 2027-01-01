@@ -201,7 +201,7 @@ create table if not exists public.execom_members (
   id bigserial primary key,
   name text not null,
   position text not null,
-  seniority text not null check (seniority in ('senior', 'junior', 'faculty')),
+  seniority text not null check (seniority in ('senior', 'junior', 'faculty', 'leap')),
   image_url text not null,
   image_path text,
   updated_by uuid references public.profiles(id) on delete set null,
