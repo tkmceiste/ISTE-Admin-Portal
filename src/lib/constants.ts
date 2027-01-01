@@ -182,21 +182,13 @@ export const EXECOM_POSITIONS: { label: string; seniority: ExecomSeniority }[] =
   { label: "EXECOM MEMBERS", seniority: "junior" },
   // Faculty
   { label: "Faculty Coordinator", seniority: "faculty" },
-  // Leap Execom
+  // Leap Execom (previous website positions)
   { label: "CHAIRPERSON", seniority: "leap" },
-  { label: "VICE CHAIRPERSON", seniority: "leap" },
-  { label: "GENERAL SECRETARY", seniority: "leap" },
   { label: "EVENT ORGANIZING LEAD", seniority: "leap" },
-  { label: "PROGRAM COORDINATOR", seniority: "leap" },
   { label: "JUNIOR PROGRAM COORDINATOR", seniority: "leap" },
-  { label: "DESIGN TEAM", seniority: "leap" },
-  { label: "DOCUMENTATION TEAM", seniority: "leap" },
+  { label: "DOCUMENTATION", seniority: "leap" },
+  { label: "DESIGN", seniority: "leap" },
   { label: "EDITORIAL TEAM", seniority: "leap" },
-  { label: "PUBLIC RELATIONS TEAM", seniority: "leap" },
-  { label: "TECHNICAL TEAM", seniority: "leap" },
-  { label: "OPERATIONS TEAM", seniority: "leap" },
-  { label: "VIDEO EDITOR", seniority: "leap" },
-  { label: "EXECOM MEMBERS", seniority: "leap" },
 ];
 
 /** Standard department columns for the ISTE registration summary table. */
